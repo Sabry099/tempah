@@ -82,6 +82,16 @@ alter table public.menu_items enable row level security;
 alter table public.orders enable row level security;
 alter table public.order_items enable row level security;
 
+-- Table privileges. Newer Supabase projects don't grant these by default.
+-- anon (customers) only reads shops and menus; orders go through place_order().
+-- RLS policies below then decide which rows each signed-in seller can touch.
+grant usage on schema public to anon, authenticated;
+grant select on public.shops, public.menu_items to anon, authenticated;
+grant insert, update on public.shops to authenticated;
+grant insert, update, delete on public.menu_items to authenticated;
+grant select, update, delete on public.orders to authenticated;
+grant select on public.order_items to authenticated;
+
 drop policy if exists "shops are public" on public.shops;
 drop policy if exists "owner creates shop" on public.shops;
 drop policy if exists "owner updates shop" on public.shops;

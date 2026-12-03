@@ -45,10 +45,7 @@ const v1 = schema.replace(/-- v2 \(safe to re-run\)[\s\S]*?order_items_menu_item
 if (v1 === schema) throw new Error("could not build v1 schema for upgrade test");
 await db.exec("set check_function_bodies = off;\n" + v1 + "\nset check_function_bodies = on;");
 await db.exec(schema); // upgrade in place
-await db.exec(`
-  grant usage on schema public to anon, authenticated;
-  grant all on all tables in schema public to anon, authenticated;
-`);
+// No blanket grants here: the schema must grant exactly what the app needs (like a new Supabase project).
 // run twice to verify re-runnable
 await db.exec(schema);
 ok(true, "schema upgrades from v1 and re-applies without error");
@@ -65,6 +62,15 @@ async function as(role, sub, fn) {
     await db.exec(`reset role;`);
   }
 }
+
+// anon (customers) must be able to read shops and menus for the public shop page
+const anonShops = await as("anon", null, () => db.query(`select count(*)::int as n from public.shops`).then((r) => r.rows[0].n));
+ok(anonShops === 0, "anon can read the shops table (empty so far)");
+await expectError(
+  () => as("anon", null, () => db.query(`select * from public.orders`)),
+  /permission denied/,
+  "anon has no table access to orders at all",
+);
 
 // owner creates shop + menu
 const shop = await as("authenticated", OWNER, async () => {
@@ -150,7 +156,7 @@ const afterItems = await as("anon", null, () => db.query(`select count(*)::int a
 ok(afterItems === 0, "anon cannot read order_items table");
 await expectError(
   () => as("anon", null, () => db.query(`insert into public.orders (shop_id, order_no, customer_name, customer_phone, fulfil_date, fulfil_method, total_cents) values ('${shop.id}', 99, 'x', '0123456789', now(), 'pickup', 0)`)),
-  /row-level security/,
+  /row-level security|permission denied/,
   "anon cannot insert orders directly",
 );
 const realCount = (await db.query(`select count(*)::int as n from public.orders`)).rows[0].n;
@@ -201,6 +207,8 @@ ok(l2.order_no > 0, "limit is per day: another date has its own 5");
 await as("authenticated", OWNER, () => db.query(`update public.orders set status = 'cancelled' where id = '${l1.id}'`));
 const avail2 = await as("anon", null, () => db.query(`select public.get_availability('kuih-mak-yah', $1::date) as r`, [d3]).then((r) => r.rows[0].r));
 ok(avail2[items["Onde-onde"]] === 5, "cancelled orders free up the limit");
+const anonMenu = await as("anon", null, () => db.query(`select count(*)::int as n from public.menu_items where shop_id = '${shop.id}'`).then((r) => r.rows[0].n));
+ok(anonMenu === 3, "anon can read the menu for the shop page");
 await expectError(
   () => as("authenticated", OWNER, () => db.query(`update public.menu_items set daily_limit = 0 where id = '${items["Onde-onde"]}'`)),
   /check constraint/,
