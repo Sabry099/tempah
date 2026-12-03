@@ -4,7 +4,7 @@
 
 Built for **ILMUcode: Jom Bina 2026** for **my mum**, who sells _[kuih / cakes / lauk]_ from home and was losing orders in the family WhatsApp group.
 
-> **Live:** https://YOUR-APP.vercel.app · **Demo shop:** https://YOUR-APP.vercel.app/YOUR-SHOP
+> **Live:** https://tempah-wine.vercel.app
 
 ## The problem
 
